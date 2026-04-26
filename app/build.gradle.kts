@@ -1,34 +1,96 @@
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
 }
 
+val appVersionFile = rootProject.file("version.properties")
+val appVersionProps = Properties().apply {
+    if (appVersionFile.exists()) {
+        appVersionFile.inputStream().use { load(it) }
+    }
+}
+
+fun bumpBase10Version(version: String): String {
+    val parts = version.split(".").map { it.toIntOrNull() ?: 0 }.toMutableList()
+    while (parts.size < 3) parts.add(0)
+    var major = parts[0]
+    var minor = parts[1]
+    var patch = parts[2] + 1
+    if (patch >= 10) {
+        patch = 0
+        minor += 1
+    }
+    if (minor >= 10) {
+        minor = 0
+        major += 1
+    }
+    if (major >= 10) {
+        major = 0
+    }
+    return "$major.$minor.$patch"
+}
+
+val currentVersionName = (appVersionProps.getProperty("VERSION_NAME") ?: "1.0.0").trim()
+val shouldBumpVersion = gradle.startParameter.taskNames.any {
+    val t = it.lowercase()
+    t.contains("assemble") || t.contains("bundle") || t.contains("build")
+}
+val resolvedVersionName = if (shouldBumpVersion) bumpBase10Version(currentVersionName) else currentVersionName
+if (shouldBumpVersion) {
+    appVersionProps.setProperty("VERSION_NAME", resolvedVersionName)
+    appVersionFile.outputStream().use { out ->
+        appVersionProps.store(out, "Auto bumped on build")
+    }
+}
+val resolvedVersionCode = resolvedVersionName.split(".")
+    .map { it.toIntOrNull() ?: 0 }
+    .let { (it.getOrElse(0) { 0 } * 100) + (it.getOrElse(1) { 0 } * 10) + it.getOrElse(2) { 0 } }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+val releaseStoreFile = keystoreProps.getProperty("storeFile")
+val releaseStorePassword = keystoreProps.getProperty("storePassword")
+val releaseKeyAlias = keystoreProps.getProperty("keyAlias")
+val releaseKeyPassword = keystoreProps.getProperty("keyPassword")
+
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.chargefit"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.chargefit"
         minSdk = 35
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.6.0"
+        targetSdk = 36
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         create("release") {
-            storeFile = file("chargefit-release.keystore")
-            storePassword = "chargefit2026"
-            keyAlias = "chargefit"
-            keyPassword = "chargefit2026"
+            if (hasReleaseSigning) {
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
         }
     }
 
@@ -40,17 +102,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {
@@ -60,19 +120,6 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        }
-    }
-
-    // Rename output APK for release builds
-    applicationVariants.all {
-        if (buildType.name == "release") {
-            outputs.all {
-                if (this is com.android.build.gradle.internal.api.BaseVariantOutputImpl) {
-                    val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMddHHmm")
-                    val buildDateTime = LocalDateTime.now().format(dateTimeFormatter)
-                    outputFileName = "ChargeFit_v${versionName}_${buildDateTime}.apk"
-                }
-            }
         }
     }
 }
@@ -105,6 +152,7 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.59.2")
     ksp("com.google.dagger:hilt-android-compiler:2.59.2")
     implementation("androidx.hilt:hilt-navigation-compose:1.3.0")
+    implementation("androidx.hilt:hilt-lifecycle-viewmodel-compose:1.3.0")
 
     // Room
     implementation("androidx.room:room-runtime:2.8.4")
@@ -133,3 +181,18 @@ dependencies {
     androidTestImplementation(platform(composeBom))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
+
+// KSP/Hilt 在某些情况下会在增量阶段读取旧的 generated 文件路径；
+// 这里确保输出目录在 task 执行前存在，避免 FileNotFound。
+val ensureKspGeneratedDirs by tasks.registering {
+    doLast {
+        listOf("debug", "release").forEach { variant ->
+            val buildDirFile = layout.buildDirectory.asFile.get()
+            file("$buildDirFile/generated/ksp/$variant/java").mkdirs()
+            file("$buildDirFile/generated/ksp/$variant/kotlin").mkdirs()
+        }
+    }
+}
+
+tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }
+    .configureEach { dependsOn(ensureKspGeneratedDirs) }

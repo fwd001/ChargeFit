@@ -19,7 +19,7 @@ import javax.inject.Singleton
 private val Context.userPreferenceDataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
 
 // 当前缓存版本号，升级时递增
-private const val CACHE_VERSION = 2
+private const val CACHE_VERSION = 3
 
 // 每辆车的独立配置
 data class CarSpecificPreferences(
@@ -56,8 +56,9 @@ data class CarSpecificPreferences(
                 startTimeMinute = 0,
                 startTimeIsToday = true,
                 useCustomStartTime = false,
-                endTimeHour = tomorrow.hour,
-                endTimeMinute = 0,
+                // 结束充电默认：明天 08:15
+                endTimeHour = 8,
+                endTimeMinute = 15,
                 endTimeIsToday = false
             )
         }

@@ -19,15 +19,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chargefit.domain.model.Car
 import com.chargefit.domain.model.CarIconType
+import com.chargefit.R
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -48,7 +55,7 @@ fun HomeScreen(
             TopAppBar(
                 title = { 
                     Text(
-                        text = "充电管家",
+                        text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold
                         )
@@ -60,7 +67,8 @@ fun HomeScreen(
                             modifier = Modifier
                                 .padding(end = 12.dp)
                                 .clickable { showCarPicker = true },
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.15f),
+                            // 与 Header 的文字颜色体系一致，保证浅色背景下可读
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(20.dp)
                         ) {
                             Row(
@@ -72,20 +80,20 @@ fun HomeScreen(
                                         Icons.Default.ElectricCar else Icons.Default.DirectionsCar,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimary
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = car.name,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimary
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -223,6 +231,15 @@ private fun BatteryCard(
     val maxPercent = 90
     val clampedPercent = currentPercent.coerceIn(minPercent, maxPercent)
 
+    // 拖动时用本地 Float 状态避免 toInt 回写导致“抽动”
+    var sliderValue by remember { mutableFloatStateOf(clampedPercent.toFloat()) }
+    var lastSentPercent by remember { mutableIntStateOf(clampedPercent) }
+    LaunchedEffect(clampedPercent) {
+        // 外部状态变化时同步滑块位置（例如选择车辆/恢复配置）
+        sliderValue = clampedPercent.toFloat()
+        lastSentPercent = clampedPercent
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -234,54 +251,65 @@ private fun BatteryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            // 第一行：标题
-            Text(
-                text = "当前电量",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 第二行：百分比显示（大号字体）
+            // 标题行 + 小徽章（避免大号数字占高度）
             Row(
-                verticalAlignment = Alignment.Bottom
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "$clampedPercent",
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 48.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.primary
+                    text = "当前电量",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "%",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
-                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        // 拖动时实时刷新百分比显示
+                        text = "${sliderValue.toInt().coerceIn(minPercent, maxPercent)}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // 滑块 - 更长的可滑动区域
             Box(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Slider(
-                    value = clampedPercent.toFloat(),
-                    onValueChange = { onPercentChange(it.toInt().coerceIn(minPercent, maxPercent)) },
+                    value = sliderValue,
+                    onValueChange = {
+                        sliderValue = it.coerceIn(minPercent.toFloat(), maxPercent.toFloat())
+                        val rounded = sliderValue.toInt().coerceIn(minPercent, maxPercent)
+                        // 只在百分比整数发生变化时回写，既实时又不会疯狂重组
+                        if (rounded != lastSentPercent) {
+                            lastSentPercent = rounded
+                            onPercentChange(rounded)
+                        }
+                    },
+                    onValueChangeFinished = {
+                        // 松手再确保一次最终值落盘
+                        val rounded = sliderValue.toInt().coerceIn(minPercent, maxPercent)
+                        if (rounded != lastSentPercent) {
+                            lastSentPercent = rounded
+                            onPercentChange(rounded)
+                        }
+                    },
                     valueRange = minPercent.toFloat()..maxPercent.toFloat(),
                     steps = (maxPercent - minPercent - 1),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(36.dp),
                     colors = SliderDefaults.colors(
                         thumbColor = MaterialTheme.colorScheme.primary,
                         activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -368,62 +396,59 @@ private fun TimeCard(
                 Spacer(modifier = Modifier.width(16.dp))
                 
                 Column(
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = useCustomStartTime) { onStartTimeClick() }
                 ) {
                     Text(
                         text = "开始充电",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = if (useCustomStartTime) formatDateTime(startTime) else "现在",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                
-                // 切换按钮
-                Surface(
-                    modifier = Modifier.clickable {
-                        if (!useCustomStartTime) {
-                            // 从"现在"切换到"自定义"，打开时间选择器
-                            onToggleCustomTime(true)
-                            onStartTimeClick()
-                        } else {
-                            // 从"自定义"切换到"现在"
-                            onToggleCustomTime(false)
-                        }
-                    },
-                    color = if (useCustomStartTime)
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                    else
-                        MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = if (useCustomStartTime) "自定义" else "现在",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (useCustomStartTime)
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (useCustomStartTime)
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (useCustomStartTime) formatDateTime(startTime) else "现在",
+                            style = if (useCustomStartTime) {
+                                MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            } else {
+                                MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+                            },
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = !useCustomStartTime,
+                        onClick = { onToggleCustomTime(false) },
+                        label = { Text("现在") }
+                    )
+                    FilterChip(
+                        selected = useCustomStartTime,
+                        onClick = {
+                            if (!useCustomStartTime) onToggleCustomTime(true)
+                            onStartTimeClick()
+                        },
+                        label = { Text("自定义") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    )
                 }
             }
             
@@ -471,8 +496,8 @@ private fun TimeCard(
                     Text(
                         text = formatDateTime(endTime),
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
+                                fontWeight = FontWeight.SemiBold
+                            ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -832,7 +857,7 @@ private fun CarPickerDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
 private fun TimePickerWithDateDialog(
     initialDateTime: LocalDateTime,
@@ -854,10 +879,33 @@ private fun TimePickerWithDateDialog(
         is24Hour = true
     )
 
-    fun roundToNearest15Minutes(dateTime: LocalDateTime): LocalDateTime {
-        val remainder = dateTime.minute % 15
-        val delta = if (remainder < 8) -remainder else (15 - remainder)
-        return dateTime.plusMinutes(delta.toLong())
+    fun nearestQuarterMinuteOnCircle(minute: Int): Int {
+        val normalized = ((minute % 60) + 60) % 60
+        val candidates = listOf(0, 15, 30, 45)
+        fun circleDistance(a: Int, b: Int): Int {
+            val d = kotlin.math.abs(a - b)
+            return kotlin.math.min(d, 60 - d)
+        }
+        return candidates.minByOrNull { circleDistance(normalized, it) } ?: 0
+    }
+
+    var isProgrammaticSnap by remember { mutableStateOf(false) }
+    // 用户停止操作后自动吸附（环形最近距离，0 和 60 等价）
+    LaunchedEffect(timePickerState) {
+        snapshotFlow { timePickerState.hour to timePickerState.minute }
+            .distinctUntilChanged()
+            .debounce(180)
+            .collect { (hour, minute) ->
+                if (isProgrammaticSnap) return@collect
+                val snappedMinute = nearestQuarterMinuteOnCircle(minute)
+                if (snappedMinute != minute) {
+                    isProgrammaticSnap = true
+                    // 直接回写 picker state，保证“选择器渲染位置”同步吸附
+                    timePickerState.hour = hour
+                    timePickerState.minute = snappedMinute
+                    isProgrammaticSnap = false
+                }
+            }
     }
 
     AlertDialog(
@@ -865,13 +913,41 @@ private fun TimePickerWithDateDialog(
         title = { Text(title) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 今天/明天选择
+                // Material3 原生时间选择器
+                TimePicker(
+                    state = timePickerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scale(0.92f),
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = MaterialTheme.colorScheme.primaryContainer,
+                        clockDialSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                        clockDialUnselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectorColor = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        periodSelectorBorderColor = MaterialTheme.colorScheme.outline,
+                        periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.primary,
+                        periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                        periodSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        periodSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.primary,
+                        timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                        timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // 今天/明天选择（放到时间选择器下方）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     FilterChip(
                         selected = selectedDate == today,
@@ -894,64 +970,17 @@ private fun TimePickerWithDateDialog(
                         )
                     )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Material3 原生时间选择器
-                TimePicker(
-                    state = timePickerState,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = TimePickerDefaults.colors(
-                        clockDialColor = MaterialTheme.colorScheme.primaryContainer,
-                        clockDialSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                        clockDialUnselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        selectorColor = MaterialTheme.colorScheme.primary,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        periodSelectorBorderColor = MaterialTheme.colorScheme.outline,
-                        periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.primary,
-                        periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                        periodSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        periodSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.primary,
-                        timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                        timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 预览
-                val dateText = if (selectedDate == today) "今天" else "明天"
-                val previewDateTime = roundToNearest15Minutes(
-                    selectedDate.atTime(timePickerState.hour, timePickerState.minute)
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        text = "$dateText %02d:%02d".format(previewDateTime.hour, previewDateTime.minute),
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "分钟将按 15 分钟为步进自动四舍五入（00/15/30/45）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    val raw = selectedDate.atTime(timePickerState.hour, timePickerState.minute)
-                    onDateTimeSelected(roundToNearest15Minutes(raw))
+                    onDateTimeSelected(
+                        selectedDate.atTime(
+                            timePickerState.hour,
+                            nearestQuarterMinuteOnCircle(timePickerState.minute)
+                        )
+                    )
                 }
             ) {
                 Text("确定")
