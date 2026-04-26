@@ -5,6 +5,7 @@ import com.chargefit.domain.model.ChargerConfig
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlin.math.ceil
 import javax.inject.Inject
 
 class CalculateChargingUseCase @Inject constructor() {
@@ -56,10 +57,18 @@ class CalculateChargingUseCase @Inject constructor() {
         val recommendedPowerKw = config.voltage * recommendedCurrent / 1000f
 
         // 计算实际充电时长
-        val actualChargingMinutes = (needKwh / recommendedPowerKw * 60).toInt()
+        // 用 ceil 避免因为截断导致时间偏乐观
+        val rawChargingMinutes = ceil((needKwh / recommendedPowerKw * 60).toDouble()).toInt()
 
-        // 计算预计充满时间
-        val fullChargeTime = startTime.plusMinutes(actualChargingMinutes.toLong())
+        // 计算预计充满时间（不允许比结束时间晚超过 15 分钟）
+        val latestAllowedTime = endTime.plusMinutes(15)
+        val rawFullChargeTime = startTime.plusMinutes(rawChargingMinutes.toLong())
+        val fullChargeTime = if (rawFullChargeTime.isAfter(latestAllowedTime)) {
+            latestAllowedTime
+        } else {
+            rawFullChargeTime
+        }
+        val actualChargingMinutes = ChronoUnit.MINUTES.between(startTime, fullChargeTime).toInt().coerceAtLeast(0)
         val formatter = DateTimeFormatter.ofPattern("HH:mm")
 
         // 构建提示信息，包含电流和功率

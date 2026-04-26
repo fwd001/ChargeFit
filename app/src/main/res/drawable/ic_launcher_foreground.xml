@@ -5,48 +5,61 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 背景圆 -->
-    <path
-        android:fillColor="#1976D2"
-        android:pathData="M54,54m-48,0a48,48 0,1 1,96 0a48,48 0,1 1,-96 0"/>
-
-    <!-- 电车车身 - 对称居中 -->
+    <!-- 车身（更圆润） -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M24,56 L24,50 Q24,46 28,44 L54,42 Q58,41 62,42 L88,44 Q92,46 92,50 L92,56 Q92,60 88,62 L28,62 Q24,60 24,56Z"/>
+        android:pathData="M28,58 L28,52 Q28,47 33,46 L48,44 Q54,43 60,44 L75,46 Q80,47 80,52 L80,58 Q80,62 76,64 L32,64 Q28,62 28,58Z"/>
 
-    <!-- 左车轮 - 对称 -->
+    <!-- 车窗 -->
     <path
-        android:fillColor="#424242"
-        android:pathData="M38,62m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
+        android:fillColor="#E3F2FD"
+        android:pathData="M42,47 L52,46 Q54,46 56,46 L66,47 Q68,47 69,49 L40,49 Q40,48 42,47Z"/>
 
-    <!-- 右车轮 - 对称 -->
+    <!-- 车轮 -->
     <path
-        android:fillColor="#424242"
-        android:pathData="M78,62m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
-
-    <!-- 闪电符号 - 居中 -->
+        android:fillColor="#263238"
+        android:pathData="M38,64m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
     <path
-        android:fillColor="#FFC107"
-        android:pathData="M56,48 L52,54 L56,54 L52,60 L60,54 L56,54 L60,48Z"/>
+        android:fillColor="#263238"
+        android:pathData="M70,64m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
 
-    <!-- 时钟外圈 - 居中 -->
+    <!-- 充电插头（右侧） -->
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M80,51 L88,51 Q92,51 92,55 L92,58 Q92,62 88,62 L84,62 L84,60 L88,60 Q90,60 90,58 L90,55 Q90,53 88,53 L80,53Z"/>
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M82,49 L82,55 M85,49 L85,55"
+        android:strokeColor="#00E676"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"/>
+
+    <!-- 闪电（充电感） -->
+    <path
+        android:fillColor="#FFC400"
+        android:pathData="M56,50 L52,56 L56,56 L52,62 L62,55 L57,55 L61,50Z"/>
+
+    <!-- 倒计时：环形计时圈 + 高亮弧段 + 指针 -->
     <path
         android:strokeColor="#FFFFFF"
         android:strokeWidth="3"
         android:fillColor="#00000000"
-        android:pathData="M54,26m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0"/>
-
-    <!-- 时针 - 指向3点 -->
+        android:pathData="M54,30m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0"/>
+    <path
+        android:strokeColor="#FFEA00"
+        android:strokeWidth="4"
+        android:fillColor="#00000000"
+        android:strokeLineCap="round"
+        android:pathData="M54,16 A14,14 0,0 1,68,30"/>
     <path
         android:strokeColor="#FFFFFF"
         android:strokeWidth="2.5"
-        android:pathData="M54,26 L62,26"/>
-
-    <!-- 分针 - 指向12点 -->
+        android:strokeLineCap="round"
+        android:pathData="M54,30 L54,22"/>
     <path
         android:strokeColor="#FFFFFF"
         android:strokeWidth="2.5"
-        android:pathData="M54,26 L54,18"/>
+        android:strokeLineCap="round"
+        android:pathData="M54,30 L61,30"/>
 
 </vector>

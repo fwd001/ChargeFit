@@ -92,8 +92,8 @@ fun HomeScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ),
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
@@ -219,6 +219,10 @@ private fun BatteryCard(
     currentPercent: Int,
     onPercentChange: (Int) -> Unit
 ) {
+    val minPercent = 10
+    val maxPercent = 90
+    val clampedPercent = currentPercent.coerceIn(minPercent, maxPercent)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -247,7 +251,7 @@ private fun BatteryCard(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text(
-                    text = "$currentPercent",
+                    text = "$clampedPercent",
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontSize = 48.sp,
                         fontWeight = FontWeight.Bold
@@ -271,11 +275,13 @@ private fun BatteryCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Slider(
-                    value = currentPercent.toFloat(),
-                    onValueChange = { onPercentChange(it.toInt()) },
-                    valueRange = 0f..100f,
-                    steps = 99,
-                    modifier = Modifier.fillMaxWidth(),
+                    value = clampedPercent.toFloat(),
+                    onValueChange = { onPercentChange(it.toInt().coerceIn(minPercent, maxPercent)) },
+                    valueRange = minPercent.toFloat()..maxPercent.toFloat(),
+                    steps = (maxPercent - minPercent - 1),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
                     colors = SliderDefaults.colors(
                         thumbColor = MaterialTheme.colorScheme.primary,
                         activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -289,7 +295,7 @@ private fun BatteryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                listOf(0, 25, 50, 75, 100).forEach { mark ->
+                listOf(10, 30, 50, 70, 90).forEach { mark ->
                     Text(
                         text = "$mark%",
                         style = MaterialTheme.typography.labelSmall,
@@ -848,6 +854,12 @@ private fun TimePickerWithDateDialog(
         is24Hour = true
     )
 
+    fun roundToNearest15Minutes(dateTime: LocalDateTime): LocalDateTime {
+        val remainder = dateTime.minute % 15
+        val delta = if (remainder < 8) -remainder else (15 - remainder)
+        return dateTime.plusMinutes(delta.toLong())
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -911,12 +923,15 @@ private fun TimePickerWithDateDialog(
 
                 // 预览
                 val dateText = if (selectedDate == today) "今天" else "明天"
+                val previewDateTime = roundToNearest15Minutes(
+                    selectedDate.atTime(timePickerState.hour, timePickerState.minute)
+                )
                 Surface(
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        text = "$dateText %02d:%02d".format(timePickerState.hour, timePickerState.minute),
+                        text = "$dateText %02d:%02d".format(previewDateTime.hour, previewDateTime.minute),
                         style = MaterialTheme.typography.headlineSmall.copy(
                             fontWeight = FontWeight.SemiBold
                         ),
@@ -924,13 +939,19 @@ private fun TimePickerWithDateDialog(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                     )
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "分钟将按 15 分钟为步进自动四舍五入（00/15/30/45）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    val result = selectedDate.atTime(timePickerState.hour, timePickerState.minute)
-                    onDateTimeSelected(result)
+                    val raw = selectedDate.atTime(timePickerState.hour, timePickerState.minute)
+                    onDateTimeSelected(roundToNearest15Minutes(raw))
                 }
             ) {
                 Text("确定")

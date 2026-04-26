@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
@@ -43,18 +44,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SetStatusBarColor() {
     val context = LocalContext.current
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val statusBarColor = MaterialTheme.colorScheme.primaryContainer
 
     LaunchedEffect(Unit) {
         val activity = context as? ComponentActivity ?: return@LaunchedEffect
         val window = activity.window
 
-        // 设置状态栏颜色为主色（蓝色）
-        window.statusBarColor = primaryColor.toArgb()
+        window.statusBarColor = statusBarColor.toArgb()
 
-        // 设置状态栏文字为白色（深色背景用浅色文字）
+        val useDarkIcons = statusBarColor.luminance() > 0.5f
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
+            isAppearanceLightStatusBars = useDarkIcons
         }
     }
 }
