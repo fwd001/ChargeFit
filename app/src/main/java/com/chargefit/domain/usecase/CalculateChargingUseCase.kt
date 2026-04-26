@@ -3,39 +3,39 @@ package com.chargefit.domain.usecase
 import com.chargefit.domain.model.ChargingResult
 import com.chargefit.domain.model.ChargerConfig
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 class CalculateChargingUseCase @Inject constructor() {
 
     operator fun invoke(
         currentPercent: Int,
-        targetTime: LocalTime,
+        startTime: LocalDateTime,
+        endTime: LocalDateTime,
         batteryCapacity: Float,
         config: ChargerConfig
     ): ChargingResult {
-        val currentTime = LocalDateTime.now()
-        val now = currentTime.toLocalTime()
-
         // 计算需要补充的电量 (kWh)
         val needKwh = batteryCapacity * (100 - currentPercent) / 100f
 
         // 计算剩余时间（分钟）
-        val remainingMinutes = calculateRemainingMinutes(now, targetTime)
+        val remainingMinutes = ChronoUnit.MINUTES.between(startTime, endTime).toInt()
 
         if (remainingMinutes <= 0) {
             return ChargingResult(
                 recommendedCurrent = 0,
+                recommendedPowerKw = 0f,
                 estimatedChargingMinutes = 0,
                 estimatedFullChargeTime = "--:--",
                 isFeasible = false,
                 requiredCurrent = 0,
-                message = "目标时间已过，请选择未来的时间"
+                requiredPowerKw = 0f,
+                message = "结束时间必须晚于开始时间"
             )
         }
 
-        // 计算满足目标时间所需的最小电流
+        // 计算满足目标时间所需的最小功率和电流
         val requiredPowerKw = needKwh / (remainingMinutes / 60f)
         val requiredCurrent = (requiredPowerKw * 1000 / config.voltage).toInt()
 
@@ -52,36 +52,62 @@ class CalculateChargingUseCase @Inject constructor() {
             config.maxCurrent
         }
 
-        // 计算实际充电时长
+        // 计算推荐功率 (kW)
         val recommendedPowerKw = config.voltage * recommendedCurrent / 1000f
+
+        // 计算实际充电时长
         val actualChargingMinutes = (needKwh / recommendedPowerKw * 60).toInt()
 
         // 计算预计充满时间
-        val fullChargeTime = now.plusMinutes(actualChargingMinutes.toLong())
+        val fullChargeTime = startTime.plusMinutes(actualChargingMinutes.toLong())
         val formatter = DateTimeFormatter.ofPattern("HH:mm")
 
-        val message = when {
-            !isFeasible -> "所需电流 ${steppedRequiredCurrent}A 超出最大电流 ${config.maxCurrent}A，无法在目标时间内充满"
-            recommendedCurrent < steppedRequiredCurrent -> "建议使用 ${recommendedCurrent}A，将在 ${fullChargeTime.format(formatter)} 左右充满"
-            else -> "使用 ${recommendedCurrent}A 即可在目标时间前充满"
-        }
+        // 构建提示信息，包含电流和功率
+        val message = buildMessage(
+            isFeasible = isFeasible,
+            recommendedCurrent = recommendedCurrent,
+            recommendedPowerKw = recommendedPowerKw,
+            steppedRequiredCurrent = steppedRequiredCurrent,
+            requiredPowerKw = requiredPowerKw,
+            maxCurrent = config.maxCurrent,
+            fullChargeTime = fullChargeTime.format(formatter)
+        )
 
         return ChargingResult(
             recommendedCurrent = recommendedCurrent,
+            recommendedPowerKw = recommendedPowerKw,
             estimatedChargingMinutes = actualChargingMinutes,
             estimatedFullChargeTime = fullChargeTime.format(formatter),
             isFeasible = isFeasible,
             requiredCurrent = steppedRequiredCurrent,
+            requiredPowerKw = requiredPowerKw,
             message = message
         )
     }
 
-    private fun calculateRemainingMinutes(current: LocalTime, target: LocalTime): Int {
-        var minutes = target.toSecondOfDay() / 60 - current.toSecondOfDay() / 60
-        if (minutes < 0) {
-            minutes += 24 * 60 // 假设是第二天
+    private fun buildMessage(
+        isFeasible: Boolean,
+        recommendedCurrent: Int,
+        recommendedPowerKw: Float,
+        steppedRequiredCurrent: Int,
+        requiredPowerKw: Float,
+        maxCurrent: Int,
+        fullChargeTime: String
+    ): String {
+        val recommendedPowerStr = String.format("%.1f", recommendedPowerKw)
+        val requiredPowerStr = String.format("%.1f", requiredPowerKw)
+
+        return when {
+            !isFeasible -> {
+                "所需电流 ${steppedRequiredCurrent}A (${requiredPowerStr}kW) 超出最大电流 ${maxCurrent}A，无法在目标时间内充满"
+            }
+            recommendedCurrent < steppedRequiredCurrent -> {
+                "建议使用 ${recommendedCurrent}A (${recommendedPowerStr}kW)，将在 ${fullChargeTime} 左右充满"
+            }
+            else -> {
+                "使用 ${recommendedCurrent}A (${recommendedPowerStr}kW) 即可在目标时间前充满"
+            }
         }
-        return minutes
     }
 
     private fun roundToStep(value: Int, step: Int): Int {

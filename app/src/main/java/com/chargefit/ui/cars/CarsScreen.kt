@@ -33,7 +33,8 @@ fun CarsScreen(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                ),
+                windowInsets = WindowInsets(0, 0, 0, 0)
             )
         },
         floatingActionButton = {
@@ -131,10 +132,23 @@ private fun CarItem(
     onDelete: () -> Unit,
     onSetDefault: () -> Unit
 ) {
+    // 默认车辆使用更突出的样式
+    val cardColor = if (car.isDefault)
+        MaterialTheme.colorScheme.primaryContainer
+    else
+        MaterialTheme.colorScheme.surface
+
+    val borderModifier = if (car.isDefault)
+        Modifier.padding(2.dp)
+    else
+        Modifier
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(borderModifier)
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
     ) {
         Row(
             modifier = Modifier
@@ -142,13 +156,35 @@ private fun CarItem(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = if (car.iconType == CarIconType.TESLA)
-                    Icons.Default.ElectricCar else Icons.Default.DirectionsCar,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
+            // 默认车辆显示星标徽章
+            Box {
+                Icon(
+                    imageVector = if (car.iconType == CarIconType.TESLA)
+                        Icons.Default.ElectricCar else Icons.Default.DirectionsCar,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = if (car.isDefault)
+                        MaterialTheme.colorScheme.primary
+                    else
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (car.isDefault) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = MaterialTheme.shapes.extraSmall,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 4.dp, y = (-4).dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.width(16.dp))
 
@@ -157,7 +193,11 @@ private fun CarItem(
                     Text(
                         text = car.name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = if (car.isDefault) FontWeight.Bold else FontWeight.Medium,
+                        color = if (car.isDefault)
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        else
+                            MaterialTheme.colorScheme.onSurface
                     )
                     if (car.isDefault) {
                         Spacer(modifier = Modifier.width(8.dp))
@@ -167,8 +207,9 @@ private fun CarItem(
                         ) {
                             Text(
                                 text = "默认",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                         }
@@ -177,7 +218,10 @@ private fun CarItem(
                 Text(
                     text = "${car.batteryCapacity} kWh",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (car.isDefault)
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                    else
+                        MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -189,6 +233,14 @@ private fun CarItem(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            } else {
+                // 默认车辆显示提示文字
+                Text(
+                    text = "首页默认使用",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(end = 8.dp)
+                )
             }
 
             IconButton(onClick = onDelete) {

@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.chargefit.data.local.CarDao
 import com.chargefit.data.local.CarDatabase
 import com.chargefit.data.local.ChargerConfigDataStore
+import com.chargefit.data.local.UserPreferenceDataStore
 import com.chargefit.data.repository.CarRepositoryImpl
 import com.chargefit.data.repository.ConfigRepositoryImpl
 import com.chargefit.domain.repository.ICarRepository
@@ -44,13 +45,22 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideUserPreferenceDataStore(@ApplicationContext context: Context): UserPreferenceDataStore {
+        return UserPreferenceDataStore(context)
+    }
+
+    @Provides
+    @Singleton
     fun provideCarRepository(carDao: CarDao): ICarRepository {
         return CarRepositoryImpl(carDao)
     }
 
     @Provides
     @Singleton
-    fun provideConfigRepository(dataStore: ChargerConfigDataStore): IConfigRepository {
-        return ConfigRepositoryImpl(dataStore)
+    fun provideConfigRepository(
+        chargerConfigDataStore: ChargerConfigDataStore,
+        userPreferenceDataStore: UserPreferenceDataStore
+    ): IConfigRepository {
+        return ConfigRepositoryImpl(chargerConfigDataStore, userPreferenceDataStore)
     }
 }

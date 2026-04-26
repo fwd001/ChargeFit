@@ -1,3 +1,6 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,7 +17,7 @@ android {
         minSdk = 35
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -22,13 +25,24 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("chargefit-release.keystore")
+            storePassword = "chargefit2026"
+            keyAlias = "chargefit"
+            keyPassword = "chargefit2026"
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -52,6 +66,19 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    // Rename output APK for release builds
+    applicationVariants.all {
+        if (buildType.name == "release") {
+            outputs.all {
+                if (this is com.android.build.gradle.internal.api.BaseVariantOutputImpl) {
+                    val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMddHHmm")
+                    val buildDateTime = LocalDateTime.now().format(dateTimeFormatter)
+                    outputFileName = "ChargeFit_v${versionName}_${buildDateTime}.apk"
+                }
+            }
         }
     }
 }
@@ -99,4 +126,16 @@ dependencies {
     // Debug
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // Testing
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+    testImplementation("app.cash.turbine:turbine:1.0.0")
+    testImplementation("io.mockk:mockk:1.13.9")
+    testImplementation("com.google.truth:truth:1.2.0")
+
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestImplementation(platform(composeBom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }

@@ -3,6 +3,7 @@ package com.chargefit.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chargefit.domain.model.ChargerConfig
+import com.chargefit.domain.model.VoltageType
 import com.chargefit.domain.repository.IConfigRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -31,6 +32,13 @@ class SettingsViewModel @Inject constructor(
             configRepository.getChargerConfig().collect { config ->
                 _uiState.update { it.copy(config = config, isLoading = false) }
             }
+        }
+    }
+
+    fun updateVoltageType(voltageType: VoltageType) {
+        viewModelScope.launch {
+            val newConfig = _uiState.value.config.copy(voltageType = voltageType)
+            configRepository.updateChargerConfig(newConfig)
         }
     }
 
