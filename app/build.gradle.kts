@@ -1,4 +1,6 @@
 import java.util.Properties
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 plugins {
     id("com.android.application")
@@ -122,6 +124,7 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
 }
 
 dependencies {
@@ -196,3 +199,17 @@ val ensureKspGeneratedDirs by tasks.registering {
 
 tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }
     .configureEach { dependsOn(ensureKspGeneratedDirs) }
+
+// APK 重命名：ChargeFit_v版本号_年月日时分.apk
+// AGP 9.0+ 使用 androidComponents API
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMddHHmm")
+            val buildDateTime = LocalDateTime.now().format(dateTimeFormatter)
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.apply {
+                outputFileName.set("ChargeFit_v${resolvedVersionName}_${buildDateTime}.apk")
+            }
+        }
+    }
+}
