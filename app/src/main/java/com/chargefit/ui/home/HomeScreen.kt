@@ -975,12 +975,17 @@ private fun TimePickerWithDateDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onDateTimeSelected(
-                        selectedDate.atTime(
-                            timePickerState.hour,
-                            nearestQuarterMinuteOnCircle(timePickerState.minute)
-                        )
+                    val rawDateTime = selectedDate.atTime(
+                        timePickerState.hour,
+                        nearestQuarterMinuteOnCircle(timePickerState.minute)
                     )
+                    val now = LocalDateTime.now()
+                    val adjustedDateTime = if (rawDateTime.toLocalDate() == now.toLocalDate() && !rawDateTime.isAfter(now)) {
+                        snapToNext15MinInterval(now)
+                    } else {
+                        rawDateTime
+                    }
+                    onDateTimeSelected(adjustedDateTime)
                 }
             ) {
                 Text("确定")

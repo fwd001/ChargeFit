@@ -34,15 +34,15 @@ data class CarSpecificPreferences(
     val endTimeIsToday: Boolean = false
 ) {
     fun getStartTime(): LocalDateTime {
-        val today = LocalDate.now()
-        val date = if (startTimeIsToday) today else today.plusDays(1)
-        return date.atTime(startTimeHour, startTimeMinute)
+        val now = LocalDateTime.now()
+        val todayTime = LocalDate.now().atTime(startTimeHour, startTimeMinute)
+        return if (todayTime.isAfter(now)) todayTime else todayTime.plusDays(1)
     }
 
     fun getEndTime(): LocalDateTime {
-        val today = LocalDate.now()
-        val date = if (endTimeIsToday) today else today.plusDays(1)
-        return date.atTime(endTimeHour, endTimeMinute)
+        val now = LocalDateTime.now()
+        val todayTime = LocalDate.now().atTime(endTimeHour, endTimeMinute)
+        return if (todayTime.isAfter(now)) todayTime else todayTime.plusDays(1)
     }
 
     companion object {

@@ -13,8 +13,26 @@ import com.chargefit.domain.usecase.CalculateChargingUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.inject.Inject
+
+// 下一个默认结束时间 (8:15)
+internal fun nextDefaultEndTime(): LocalDateTime {
+    val now = LocalDateTime.now()
+    val today815 = LocalDate.now().atTime(8, 15)
+    return if (today815.isAfter(now)) today815 else today815.plusDays(1)
+}
+
+// 推到下一个 15 分钟刻度 (0, 15, 30, 45)
+internal fun snapToNext15MinInterval(dateTime: LocalDateTime): LocalDateTime {
+    val nextMinute = ((dateTime.minute / 15) + 1) * 15
+    return if (nextMinute >= 60) {
+        dateTime.toLocalDate().atTime(dateTime.hour + 1, nextMinute - 60)
+    } else {
+        dateTime.toLocalDate().atTime(dateTime.hour, nextMinute)
+    }
+}
 
 data class HomeUiState(
     val cars: List<Car> = emptyList(),
@@ -22,7 +40,7 @@ data class HomeUiState(
     val currentPercent: Int = 20,
     val startTime: LocalDateTime = LocalDateTime.now(),
     val useCustomStartTime: Boolean = false,
-    val endTime: LocalDateTime = LocalDateTime.now().plusDays(1),
+    val endTime: LocalDateTime = nextDefaultEndTime(),
     val chargerConfig: ChargerConfig = ChargerConfig(),
     val chargingResult: ChargingResult? = null,
     val showTimeWarning: Boolean = false,
@@ -40,7 +58,7 @@ data class HomeUiState(
 
             // 使用车辆特定配置，如果没有则使用默认值
             val startTime = carPrefs?.getStartTime() ?: LocalDateTime.now()
-            val endTime = carPrefs?.getEndTime() ?: LocalDateTime.now().plusDays(1)
+            val endTime = carPrefs?.getEndTime() ?: nextDefaultEndTime()
             val currentPercent = carPrefs?.currentPercent ?: 20
             val useCustomStartTime = carPrefs?.useCustomStartTime ?: false
 
@@ -141,22 +159,34 @@ class HomeViewModel @Inject constructor(
     }
 
     fun updateEndTime(dateTime: LocalDateTime) {
+        val now = LocalDateTime.now()
+        val adjustedDateTime = if (dateTime.toLocalDate() == now.toLocalDate() && !dateTime.isAfter(now)) {
+            snapToNext15MinInterval(now)
+        } else {
+            dateTime
+        }
         val startTime = _uiState.value.startTime
-        val showWarning = dateTime.isBefore(startTime) || dateTime.isEqual(startTime)
-        _uiState.update { it.copy(endTime = dateTime, showTimeWarning = showWarning) }
+        val showWarning = adjustedDateTime.isBefore(startTime) || adjustedDateTime.isEqual(startTime)
+        _uiState.update { it.copy(endTime = adjustedDateTime, showTimeWarning = showWarning) }
         viewModelScope.launch {
             _uiState.value.selectedCar?.let { car ->
-                configRepository.saveEndTime(car.id, dateTime)
+                configRepository.saveEndTime(car.id, adjustedDateTime)
             }
         }
         recalculate()
     }
 
     fun updateStartTime(dateTime: LocalDateTime) {
-        _uiState.update { it.copy(startTime = dateTime, useCustomStartTime = true) }
+        val now = LocalDateTime.now()
+        val adjustedDateTime = if (dateTime.toLocalDate() == now.toLocalDate() && !dateTime.isAfter(now)) {
+            snapToNext15MinInterval(now)
+        } else {
+            dateTime
+        }
+        _uiState.update { it.copy(startTime = adjustedDateTime, useCustomStartTime = true) }
         viewModelScope.launch {
             _uiState.value.selectedCar?.let { car ->
-                configRepository.saveStartTime(car.id, dateTime, true)
+                configRepository.saveStartTime(car.id, adjustedDateTime, true)
             }
         }
         recalculate()
