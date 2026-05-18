@@ -11,7 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -32,9 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chargefit.domain.model.Car
 import com.chargefit.domain.model.CarIconType
 import com.chargefit.R
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -857,7 +855,7 @@ private fun CarPickerDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimePickerWithDateDialog(
     initialDateTime: LocalDateTime,
@@ -872,13 +870,6 @@ private fun TimePickerWithDateDialog(
 
     var selectedDate by remember { mutableStateOf(if (initialIsToday) today else tomorrow) }
 
-    // Material3 原生时间选择器状态
-    val timePickerState = rememberTimePickerState(
-        initialHour = initialDateTime.hour,
-        initialMinute = initialDateTime.minute,
-        is24Hour = true
-    )
-
     fun nearestQuarterMinuteOnCircle(minute: Int): Int {
         val normalized = ((minute % 60) + 60) % 60
         val candidates = listOf(0, 15, 30, 45)
@@ -889,23 +880,38 @@ private fun TimePickerWithDateDialog(
         return candidates.minByOrNull { circleDistance(normalized, it) } ?: 0
     }
 
-    var isProgrammaticSnap by remember { mutableStateOf(false) }
-    // 用户停止操作后自动吸附（环形最近距离，0 和 60 等价）
-    LaunchedEffect(timePickerState) {
-        snapshotFlow { timePickerState.hour to timePickerState.minute }
-            .distinctUntilChanged()
-            .debounce(180)
-            .collect { (hour, minute) ->
-                if (isProgrammaticSnap) return@collect
-                val snappedMinute = nearestQuarterMinuteOnCircle(minute)
-                if (snappedMinute != minute) {
-                    isProgrammaticSnap = true
-                    // 直接回写 picker state，保证“选择器渲染位置”同步吸附
-                    timePickerState.hour = hour
-                    timePickerState.minute = snappedMinute
-                    isProgrammaticSnap = false
-                }
-            }
+    // 通过重建 TimePickerState 实现选择手柄的吸附效果
+    // Material3 TimePicker 不响应外部对 state.minute 的赋值，必须用 key() 强制重建
+    var timePickerVersion by remember { mutableIntStateOf(0) }
+    var recreateWithHour by remember { mutableIntStateOf(initialDateTime.hour) }
+    var recreateWithMinute by remember { mutableIntStateOf(initialDateTime.minute) }
+
+    val timePickerState = key(timePickerVersion) {
+        rememberTimePickerState(
+            initialHour = recreateWithHour,
+            initialMinute = recreateWithMinute,
+            is24Hour = true
+        )
+    }
+
+    // 防抖 token，每次用户改变分钟时递增，用于取消过时的吸附操作
+    var debounceToken by remember { mutableIntStateOf(0) }
+
+    // 用户停止操作后计算吸附目标，通过重建 state 让手柄跳到吸附位置
+    LaunchedEffect(timePickerState.minute) {
+        // 跳过刚重建后的触发（此时 recreateWithMinute 已经是吸附值）
+        if (timePickerState.minute == recreateWithMinute && timePickerState.hour == recreateWithHour) {
+            return@LaunchedEffect
+        }
+        val token = ++debounceToken
+        delay(180)
+        if (token != debounceToken) return@LaunchedEffect
+        val snapped = nearestQuarterMinuteOnCircle(timePickerState.minute)
+        if (snapped != timePickerState.minute) {
+            recreateWithHour = timePickerState.hour
+            recreateWithMinute = snapped
+            timePickerVersion++
+        }
     }
 
     AlertDialog(
